@@ -1,3 +1,14 @@
+roboparty-imu (1.4.3-1) stable; urgency=medium
+
+  * Add Forsense (原极) IMU support: IMUDriver::create_imu(..., "FSS") and
+    FssIMUDriver with serial, classic CAN and CAN FD transports.
+  * CAN FD: 64-byte IMU16460-QY frame (extended ID 0x200 + node ID,
+    default 0x7F) with CRC-32 check over the first 60 bytes.
+  * Serial and classic CAN: vendor UART frame 0xAA 0x55 (AHRS 0x0002,
+    extended 0x0022, quaternion 0x0023) and the fixed 0x65-0x69 CAN group.
+
+ -- RoboParty <1035377903@qq.com>  Thu, 10 Dec 2026 17:02:03 +0800
+
 roboparty-imu (1.4.2-1) stable; urgency=medium
 
   * MCT7123 CAN FD: parse the complete dbc.txt frame set; Running_Status,
