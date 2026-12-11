@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
-// Copyright (C) 2026 roboparty_imu contributors
+// Copyright (C) 2026 dgldgl
 
-/* Forsense (原极) IMU decoders. */
+/* Forsense IMU decoders. */
 
 #include "fss_dec.h"
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0
-// Copyright (C) 2026 roboparty_imu contributors
+// Copyright (C) 2026 dgldgl
 
 #include "fss_imu_driver.hpp"
 

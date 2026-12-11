@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0
-// Copyright (C) 2026 roboparty_imu contributors
+// Copyright (C) 2026 dgldgl
 
 /*
- * Forsense (原极) IMU decoder library.
+ * Forsense IMU decoder library.
  * Portable C99 decoders for the Forsense wire formats handled by the driver.
  *
- * UART frame (ref: 原极IMU通信协议手册 v1.3 sections 1.1-1.4, cross-checked
- * against the vendor serial_parse.cpp):
+ * UART frame:
  *
  *   0xAA 0x55 | ID u16 LE | Length u16 LE | Payload (Length bytes) |
  *   CRC32 u32 LE

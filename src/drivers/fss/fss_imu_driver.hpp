@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0
-// Copyright (C) 2026 roboparty_imu contributors
+// Copyright (C) 2026 dgldgl
 
 #pragma once
 
@@ -19,7 +19,7 @@ extern "C" {
 #include "protocol/serial/serial_port.hpp"
 
 /**
- * @brief Forsense (原极) IMU driver supporting serial, CAN and CAN FD.
+ * @brief Forsense IMU driver supporting serial, CAN and CAN FD.
  *
  * Serial and classic CAN carry the Forsense UART frame format; CAN FD
  * carries the IMU16460-QY 64-byte frame.  Every transport fills the same
