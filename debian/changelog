@@ -1,6 +1,6 @@
 roboparty-imu (1.4.3-1) stable; urgency=medium
 
-  * Add Forsense (原极) IMU support: IMUDriver::create_imu(..., "FSS") and
+  * Add Forsense IMU support: IMUDriver::create_imu(..., "FSS") and
     FssIMUDriver with serial, classic CAN and CAN FD transports.
   * CAN FD: 64-byte IMU16460-QY frame (extended ID 0x200 + node ID,
     default 0x7F) with CRC-32 check over the first 60 bytes.
