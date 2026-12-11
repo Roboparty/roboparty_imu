@@ -25,5 +25,3 @@ debian/.debhelper/
 
 
 dbc.txt
-# runtime backups created by init_imu.sh mct7123
-*.bak.mctimu.*

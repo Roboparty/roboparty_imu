@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0
 # Copyright (C) 2026 Luo1imasi
+# Copyright (C) 2026 dgldgl
 cmake_minimum_required(VERSION 3.12)
 
 file(READ "package.xml" PACKAGE_XML_CONTENT)
@@ -96,7 +97,7 @@ install(TARGETS imu_py
   RUNTIME DESTINATION ${PYTHON_INSTALL_DIR}
 )
 
-install(FILES scripts/imu_ota.py scripts/hipnuc_ota.py scripts/mct_ota.py
+install(FILES scripts/imu_ota.py scripts/hipnuc_ota.py scripts/mct_ota.py scripts/mct7123_config.py scripts/mct7123_patch.py
   DESTINATION ${PYTHON_INSTALL_DIR}
 )
 
