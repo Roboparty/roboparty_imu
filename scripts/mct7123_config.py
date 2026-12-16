@@ -19,7 +19,7 @@ DEFAULTS = {
     'sentence': 0, 'rate': 0, 'orient': 0, 'fusion': 0,
     'lat': 0.0, 'lon': 0.0, 'height': 0.0,
     'outif': 0, 'mask': 0x0F, 'canid': 0x180, 'alias': '',
-    'uart_baud': 2, 'can_baud': 0, 'spi_mode': 0, 'behavior': 1,
+    'uart_baud': 2, 'can_baud': 0, 'spi_mode': 0, 'behavior': 0,
 }
 
 GOLDEN_SEL15 = ('000000000000000000000000000000000000000000000000000f800100000000'

@@ -9,9 +9,8 @@
 
 namespace {
 constexpr float kDegreesToRadians = 0.01745329F;
-
-// MCT7123 reports data in FRD (x forward, y right, z down).  Expose it in
-// FLU (x forward, y left, z up), which is a 180-degree basis rotation about x.
+// IMU is configured with behavior=0 (NWU/FLU), so no axis conversion is needed.
+// (If behavior is reset to 1 / NED-FRD, y and z must be negated here.)
 constexpr float frd_to_flu_yz(float value) { return -value; }
 }
 
@@ -128,11 +127,11 @@ void Mct7123IMUDriver::parse_payload(uint8_t message_id,
                       &fusion_status, &timestamp_us, &cycle);
     sensor_data_.quat_w = quat_w;
     sensor_data_.quat_x = quat_x;
-    sensor_data_.quat_y = frd_to_flu_yz(quat_y);
-    sensor_data_.quat_z = frd_to_flu_yz(quat_z);
+    sensor_data_.quat_y = quat_y;
+    sensor_data_.quat_z = quat_z;
     sensor_data_.roll = roll;
-    sensor_data_.pitch = frd_to_flu_yz(pitch);
-    sensor_data_.yaw = frd_to_flu_yz(yaw);
+    sensor_data_.pitch = pitch;
+    sensor_data_.yaw = yaw;
     sensor_data_.temperature = temperature;
     sensor_data_.timestamp_us = timestamp_us;
     sensor_data_.cycle = cycle;
