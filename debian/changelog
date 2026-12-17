@@ -1,3 +1,11 @@
+roboparty-imu (1.4.3-1) stable; urgency=medium
+
+  * Release MCT7123 initialization and configuration sync (init_imu.sh plus
+    scripts/mct7123_config.py and scripts/mct7123_patch.py).
+  * MCT7123: stop negating y/z when behavior=0.
+
+ -- RoboParty <2321901849@qq.com>  Thu, 17 Dec 2026 19:32:00 +0800
+
 roboparty-imu (1.4.2-2) stable; urgency=medium
 
   * Add MCT7123 initialization to init_imu.sh: a unified entry point for
