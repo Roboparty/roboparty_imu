@@ -1,3 +1,16 @@
+roboparty-imu (1.4.2-2) stable; urgency=medium
+
+  * Add MCT7123 initialization to init_imu.sh: a unified entry point for
+    HiPNUC and MCT7123 that reads and writes the IMU registers over CAN FD,
+    syncs the imu section of robot.yaml and the mct7123 driver source, and
+    optionally rebuilds the workspace and restarts rp-server.
+  * Move the Python helpers out of init_imu.sh into
+    scripts/mct7123_config.py and scripts/mct7123_patch.py, and install both
+    to site-packages and the configured install prefix (default
+    /opt/roboparty)/bin.
+
+ -- dgldgl <1035377903@qq.com>  Fri, 11 Dec 2026 11:31:57 +0800
+
 roboparty-imu (1.4.2-1) stable; urgency=medium
 
   * MCT7123 CAN FD: parse the complete dbc.txt frame set; Running_Status,
