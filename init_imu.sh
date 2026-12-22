@@ -63,6 +63,7 @@ SKIP_REG=0
 TGT_BEHAVIOR=0
 TGT_RATE=2
 TGT_ORIENT=5
+TGT_MASK=1
 TGT_BITRATE=500000
 TGT_DBITRATE=2000000
 
@@ -178,13 +179,13 @@ if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet rp-server
 fi
 
 if python3 "$IMPL" selftest >/dev/null 2>&1; then
-  ok "Config frame packing self-test passed (CRC and both measured payloads match)"
+  ok "Config frame packing self-test passed (CRC and target selector=0 payload match)"
 else
   die "Config tool self-test failed (mct7123_config.py selftest), refusing to continue (avoids corrupting the IMU)"
 fi
 
 say ""
-say "Target state: behavior=$TGT_BEHAVIOR (NWU/FLU)  rate=$TGT_RATE (500Hz)  orient=$TGT_ORIENT"
+say "Target state: behavior=$TGT_BEHAVIOR (NWU/FLU)  rate=$TGT_RATE (500Hz)  orient=$TGT_ORIENT  mask=$TGT_MASK (1 core)"
 say "              robot.yaml imu section = canfd / $IFACE / MCT7123 / id=1"
 say "              Python $PY_VER, ROS environment jazzy/humble auto-detected"
 if [ "$APPLY" -eq 0 ]; then
@@ -263,7 +264,7 @@ hdr "2/7 MD7123 registers"
 
 reg_ok=0
 if [ "$SKIP_REG" -eq 1 ]; then
-  warn "--skip-reg: register step skipped (verify behavior=0 / rate=2 / orient=5 yourself)"
+  warn "--skip-reg: register step skipped (verify behavior=$TGT_BEHAVIOR / rate=$TGT_RATE / orient=$TGT_ORIENT / mask=$TGT_MASK yourself)"
   reg_ok=1
 elif [ "$can_ready" -ne 1 ]; then
   warn "CAN interface unavailable, register read/write skipped"
@@ -282,28 +283,27 @@ else
     cur_b=$(printf '%s' "$out" | sed -n 's/.*behavior=\([0-9]*\).*/\1/p')
     cur_r=$(printf '%s' "$out" | sed -n 's/.*rate=\([0-9]*\).*/\1/p')
     cur_o=$(printf '%s' "$out" | sed -n 's/.*orient=\([0-9]*\).*/\1/p')
+    cur_m=$(printf '%s' "$out" | sed -n 's/.*mask=\([0-9]*\).*/\1/p')
     need=0
     [ "$cur_b" != "$TGT_BEHAVIOR" ] && need=1
     [ "$cur_r" != "$TGT_RATE" ]     && need=1
     [ "$cur_o" != "$TGT_ORIENT" ]   && need=1
+    [ "$cur_m" != "$TGT_MASK" ]     && need=1
     [ "$FORCE" -eq 1 ] && need=1
 
     if [ "$need" -eq 0 ]; then
-      ok "Registers already match: behavior=$cur_b rate=$cur_r orient=$cur_o"
+      ok "Registers already match: behavior=$cur_b rate=$cur_r orient=$cur_o mask=$cur_m"
       reg_ok=1
     else
-      warn "Registers differ: behavior=$cur_b rate=$cur_r orient=$cur_o (target $TGT_BEHAVIOR/$TGT_RATE/$TGT_ORIENT)"
+      warn "Registers differ: behavior=$cur_b rate=$cur_r orient=$cur_o mask=$cur_m (target $TGT_BEHAVIOR/$TGT_RATE/$TGT_ORIENT/$TGT_MASK)"
       note_problem
       if [ "$APPLY" -eq 1 ]; then
-        say "    Writing selector 15 (behavior=$TGT_BEHAVIOR)..."
-        python3 "$IMPL" write "$IFACE" 15 "behavior=$TGT_BEHAVIOR" || warn "Write command failed"
-        sleep 0.6
-        say "    Writing selector 2 (rate=$TGT_RATE orient=$TGT_ORIENT behavior=$TGT_BEHAVIOR)..."
-        python3 "$IMPL" write "$IFACE" 2 "rate=$TGT_RATE" "orient=$TGT_ORIENT" "behavior=$TGT_BEHAVIOR" || warn "Write command failed"
+        say "    Writing full configuration with selector 0 (rate=$TGT_RATE orient=$TGT_ORIENT mask=$TGT_MASK behavior=$TGT_BEHAVIOR)..."
+        python3 "$IMPL" write "$IFACE" 0 "rate=$TGT_RATE" "orient=$TGT_ORIENT" "mask=$TGT_MASK" "behavior=$TGT_BEHAVIOR" || warn "Write command failed"
         sleep 0.6
         out2=$(python3 "$IMPL" read "$IFACE" 2>&1)
         say "    Read back: $out2"
-        if printf '%s' "$out2" | grep -q "behavior=$TGT_BEHAVIOR rate=$TGT_RATE orient=$TGT_ORIENT"; then
+        if printf '%s' "$out2" | grep -q "behavior=$TGT_BEHAVIOR rate=$TGT_RATE orient=$TGT_ORIENT mask=$TGT_MASK"; then
           ok "Registers written and confirmed by read-back"
           reg_ok=1
           CHANGED=$((CHANGED + 1))
