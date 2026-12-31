@@ -1,3 +1,18 @@
+roboparty-imu (1.4.3-3) stable; urgency=medium
+
+  * FSS: decode the IMU16460-QY CAN2.0 active output on classic CAN
+    (11-bit IDs 0x203 + Node_ID .. 0x207 + Node_ID, 1 Mbit/s): acceleration
+    (x0.001 g), gyro (x0.1 deg/s), Euler angles (x0.01 deg), GPS time and
+    quaternion (Q1..Q4 = w, x, y, z, divided by 32767). Node_ID is a signed
+    16-bit value; imu_id is used as-is, so imu_id 0 selects 0x203..0x207.
+  * FSS: add the FssIMUDriver Python binding with get_euler, get_status and
+    get_cycle in addition to the common IMUDriver getters.
+  * FSS: remove the 0x65-0x69 classic CAN group (fss_can_parse); the
+    IMU16460-QY does not send it. The 0xC8 UART passthrough, serial and
+    CAN FD paths are unchanged.
+
+ -- dgldgl <1035377903@qq.com>  Thu, 31 Dec 2026 14:52:00 +0800
+
 roboparty-imu (1.4.3-2) stable; urgency=medium
 
   * MCT7123: configure orientation_index 5 and imu_enable_mask 1 (imu0
