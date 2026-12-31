@@ -30,12 +30,20 @@
  *   bytes carry the same
  *   CRC-32 over the first 60 bytes.
  *
- * AHRS series classic CAN output (ref: the vendor AHRS_CAN_ROS2 ahrs.cpp):
- *   standard frames 0x65-0x69 (fixed, no node offset), two little-endian
- *   floats per frame:
- *   0x65 roll/pitch, 0x66 yaw/gx, 0x67 gy/gz, 0x68 ax/ay, 0x69 az/temp.
- *   The vendor can_imu_ros1 sample instead forwards the UART stream in
- *   8-byte pieces on CAN ID 0xC8.
+ * AHRS series units configured for CAN forwarding send the UART stream in
+ * 8-byte pieces on CAN ID 0xC8 (vendor can_imu_ros1 sample).
+ *
+ * IMU16460-QY CAN2.0 active output (ref: 16460-QY CAN2.0 protocol document,
+ * section 1): five standard frames, CAN ID = 0x203 + Node_ID + offset, where
+ * Node_ID is a signed 16-bit value (document default -385).  Fields are
+ * little-endian 16-bit integers:
+ *   0x203+N acc xyz (x0.001 g) | temp (x0.01 degC, see below)
+ *   0x204+N gyro xyz (x0.1 deg/s) | cycle u8 | status u8 (low 6 bits)
+ *   0x205+N roll, pitch, yaw (x0.01 deg) | 2 reserved bytes
+ *   0x206+N GPS week u16 | GPS millisecond-of-week u32 | 2 reserved bytes
+ *   0x207+N quaternion Q1..Q4 = w, x, y, z (divide by 32767)
+ * The second decimal digit of the temperature carries status flags: +1 at
+ * rest, +2 no over-range in the last 500 ms, +4 gyro bias removed.
  */
 
 #ifndef __FSS_DEC_H__
@@ -76,9 +84,11 @@ extern "C" {
 #define FSS_RUN_DATA_ABNORMAL     (1U << 3)
 #define FSS_RUN_DATA_FAULT        (1U << 5)
 
-#define FSS_CAN_ID_BASE            0x65U
-#define FSS_CAN_ID_LAST            4U
 #define FSS_CAN_UART_PASSTHROUGH_ID 0xC8U
+
+/* IMU16460-QY CAN2.0 output: five frames from 0x203 + Node_ID. */
+#define FSS_CAN2_ID_BASE           0x203U
+#define FSS_CAN2_ID_COUNT          5U
 
 /* CAN_EFF_MASK from <linux/can.h>; repeated here to keep this file C99. */
 #define FSS_CAN_EFF_MASK           0x1FFFFFFFU
@@ -132,25 +142,38 @@ typedef struct {
     uint8_t run_status;
 } fss_canfd_t;
 
-/** @brief Fields of the 0x65-0x69 classic CAN group that have been received. */
+/** @brief Frames of the IMU16460-QY CAN2.0 output that have been received. */
 enum {
-    FSS_CAN_VALID_ROLL_PITCH = 1U << 0,
-    FSS_CAN_VALID_YAW_GX     = 1U << 1,
-    FSS_CAN_VALID_GY_GZ      = 1U << 2,
-    FSS_CAN_VALID_AX_AY      = 1U << 3,
-    FSS_CAN_VALID_AZ_TEMP    = 1U << 4
+    FSS_CAN2_VALID_ACC_TEMP = 1U << 0,
+    FSS_CAN2_VALID_GYRO     = 1U << 1,
+    FSS_CAN2_VALID_RPY      = 1U << 2,
+    FSS_CAN2_VALID_TIME     = 1U << 3,
+    FSS_CAN2_VALID_QUAT     = 1U << 4
 };
 
-/** @brief Accumulated classic CAN attitude group, in device units. */
+/** @brief Temperature status flags (second decimal digit of 0x203+N). */
+enum {
+    FSS_CAN2_TEMP_STATIONARY   = 1U << 0,
+    FSS_CAN2_TEMP_NO_OVERRANGE = 1U << 1,
+    FSS_CAN2_TEMP_BIAS_REMOVED = 1U << 2
+};
+
+/** @brief Accumulated IMU16460-QY CAN2.0 output, in device units. */
 typedef struct {
-    float roll;
-    float pitch;
-    float yaw;
-    float gyr[3];
-    float acc[3];
-    float temperature;
-    uint32_t valid;
-} fss_can_t;
+    float acc[3];        /**< g. */
+    float temperature;   /**< degC, status digit removed. */
+    uint8_t temp_status; /**< FSS_CAN2_TEMP_* flags. */
+    float gyr[3];        /**< deg/s. */
+    uint8_t cycle;       /**< Cycle counter, wraps at 255. */
+    uint8_t status;      /**< Run status, low 6 bits. */
+    float roll;          /**< deg. */
+    float pitch;         /**< deg. */
+    float yaw;           /**< deg. */
+    uint16_t gps_week;
+    uint32_t gps_ms;     /**< Millisecond of the GPS week. */
+    float quat[4];       /**< w, x, y, z. */
+    uint32_t valid;      /**< FSS_CAN2_VALID_* bits received so far. */
+} fss_can2_t;
 
 /**
  * @brief Feed one byte of the Forsense CRC-32.
@@ -235,17 +258,19 @@ int fss_canfd_check_crc(const uint8_t *data, uint8_t len);
 int fss_canfd_parse(const uint8_t *data, uint8_t len, fss_canfd_t *out);
 
 /**
- * @brief Decode one frame of the classic CAN attitude group.
+ * @brief Decode one frame of the IMU16460-QY CAN2.0 active output.
  *
  * @param[in] can_id Standard 11-bit CAN ID without flags.
  * @param[in] data Frame payload.
  * @param[in] dlc Frame length; must be 8.
+ * @param[in] node_id Node ID of the IMU, interpreted as a signed 16-bit
+ *                    value; the frames are 0x203 + node_id .. 0x207 + node_id.
  * @param[in,out] out Accumulator; only the fields of this frame change and
- *                  the matching FSS_CAN_VALID_* bit is set.
- * @return 0 on success, -1 when the frame does not belong to the group.
+ *                  the matching FSS_CAN2_VALID_* bit is set.
+ * @return 0 on success, -1 when the frame does not belong to this node.
  */
-int fss_can_parse(uint32_t can_id, const uint8_t *data, uint8_t dlc,
-                  fss_can_t *out);
+int fss_can2_parse(uint32_t can_id, const uint8_t *data, uint8_t dlc,
+                   uint16_t node_id, fss_can2_t *out);
 
 /**
  * @brief Convert Forsense Euler angles to a quaternion.

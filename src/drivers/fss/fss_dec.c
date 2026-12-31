@@ -193,45 +193,57 @@ int fss_canfd_parse(const uint8_t *data, uint8_t len, fss_canfd_t *out)
     return 0;
 }
 
-int fss_can_parse(uint32_t can_id, const uint8_t *data, uint8_t dlc,
-                  fss_can_t *out)
+int fss_can2_parse(uint32_t can_id, const uint8_t *data, uint8_t dlc,
+                   uint16_t node_id, fss_can2_t *out)
 {
     if (data == NULL || out == NULL || dlc != 8U) {
         return -1;
     }
 
-    if (can_id < FSS_CAN_ID_BASE ||
-        can_id > FSS_CAN_ID_BASE + FSS_CAN_ID_LAST) {
+    /* CAN_ID = BASE + (int16_t)Node_ID, so a negative node is legal. */
+    const int32_t base = (int32_t)FSS_CAN2_ID_BASE + (int32_t)(int16_t)node_id;
+    const int32_t offset = (int32_t)can_id - base;
+    if (offset < 0 || offset >= (int32_t)FSS_CAN2_ID_COUNT) {
         return -1;
     }
 
-    switch (can_id - FSS_CAN_ID_BASE) {
-        case 0:
-            out->roll = r4(&data[0]);
-            out->pitch = r4(&data[4]);
-            out->valid |= FSS_CAN_VALID_ROLL_PITCH;
+    switch (offset) {
+        case 0: {
+            for (int i = 0; i < 3; ++i) {
+                out->acc[i] = (float)(int16_t)le16(&data[2 * i]) * 0.001F;
+            }
+            /* x0.01 degC: the last decimal digit is a status nibble. */
+            const int32_t raw = (int16_t)le16(&data[6]);
+            const int32_t mag = raw < 0 ? -raw : raw;
+            out->temperature = (float)((mag / 10) * (raw < 0 ? -1 : 1)) * 0.1F;
+            out->temp_status = (uint8_t)(mag % 10);
+            out->valid |= FSS_CAN2_VALID_ACC_TEMP;
             break;
+        }
         case 1:
-            out->yaw = r4(&data[0]);
-            out->gyr[0] = r4(&data[4]);
-            out->valid |= FSS_CAN_VALID_YAW_GX;
+            for (int i = 0; i < 3; ++i) {
+                out->gyr[i] = (float)(int16_t)le16(&data[2 * i]) * 0.1F;
+            }
+            out->cycle = data[6];
+            out->status = (uint8_t)(data[7] & 0x3FU);
+            out->valid |= FSS_CAN2_VALID_GYRO;
             break;
         case 2:
-            out->gyr[1] = r4(&data[0]);
-            out->gyr[2] = r4(&data[4]);
-            out->valid |= FSS_CAN_VALID_GY_GZ;
+            out->roll = (float)(int16_t)le16(&data[0]) * 0.01F;
+            out->pitch = (float)(int16_t)le16(&data[2]) * 0.01F;
+            out->yaw = (float)(int16_t)le16(&data[4]) * 0.01F;
+            out->valid |= FSS_CAN2_VALID_RPY;
             break;
         case 3:
-            out->acc[0] = r4(&data[0]);
-            out->acc[1] = r4(&data[4]);
-            out->valid |= FSS_CAN_VALID_AX_AY;
+            out->gps_week = le16(&data[0]);
+            out->gps_ms = le32(&data[2]);
+            out->valid |= FSS_CAN2_VALID_TIME;
             break;
         default:
-            /* Temperature layout taken from the vendor STM32 example; the
-             * vendor ROS sample leaves these four bytes unused. */
-            out->acc[2] = r4(&data[0]);
-            out->temperature = (float)(int16_t)le16(&data[4]) * 0.01F;
-            out->valid |= FSS_CAN_VALID_AZ_TEMP;
+            for (int i = 0; i < 4; ++i) {
+                out->quat[i] = (float)(int16_t)le16(&data[2 * i]) / 32767.0F;
+            }
+            out->valid |= FSS_CAN2_VALID_QUAT;
             break;
     }
     return 0;

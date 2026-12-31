@@ -49,14 +49,22 @@ void FssIMUDriver::open_can() {
   can_ = IMUSocketCAN::get_instance(interface_);
   CanCbkFunc callback =
       std::bind(&FssIMUDriver::can_rx_cbk, this, std::placeholders::_1);
-  const uint16_t base = FSS_CAN_ID_BASE;
-  for (uint16_t offset = 0; offset <= FSS_CAN_ID_LAST; ++offset) {
-    can_->add_can_callback(callback, static_cast<uint16_t>(base + offset));
-  }
   /* AHRS series units configured for CAN forwarding split the UART stream
    * over this ID. */
   can_->add_can_callback(callback,
                          static_cast<uint16_t>(FSS_CAN_UART_PASSTHROUGH_ID));
+  /* IMU16460-QY CAN2.0 output.  Node_ID is a signed 16-bit value. */
+  for (uint32_t offset = 0; offset < FSS_CAN2_ID_COUNT; ++offset) {
+    const int32_t id = can2_base() + static_cast<int32_t>(offset);
+    if (id >= 0 && id <= 0x7FF) {
+      can_->add_can_callback(callback, static_cast<CanCbkId>(id));
+    }
+  }
+}
+
+int32_t FssIMUDriver::can2_base() const {
+  return static_cast<int32_t>(FSS_CAN2_ID_BASE) +
+         static_cast<int32_t>(static_cast<int16_t>(imu_id_));
 }
 
 void FssIMUDriver::open_canfd() {
@@ -71,12 +79,14 @@ void FssIMUDriver::close_transport() {
     return;
   }
   if (can_) {
-    const uint16_t base = FSS_CAN_ID_BASE;
-    for (uint16_t offset = 0; offset <= FSS_CAN_ID_LAST; ++offset) {
-      can_->remove_can_callback(static_cast<uint16_t>(base + offset));
-    }
     can_->remove_can_callback(
         static_cast<uint16_t>(FSS_CAN_UART_PASSTHROUGH_ID));
+    for (uint32_t offset = 0; offset < FSS_CAN2_ID_COUNT; ++offset) {
+      const int32_t id = can2_base() + static_cast<int32_t>(offset);
+      if (id >= 0 && id <= 0x7FF) {
+        can_->remove_can_callback(static_cast<CanCbkId>(id));
+      }
+    }
     return;
   }
   if (canfd_) canfd_->close();
@@ -104,34 +114,45 @@ void FssIMUDriver::can_rx_cbk(const can_frame& frame) {
     return;
   }
 
-  /* Only the receive thread touches can_sample_, so it accumulates the five
-   * frames of one output cycle without locking. */
-  if (fss_can_parse(frame.can_id, frame.data, frame.can_dlc,
-                    &can_sample_) != 0) {
+  /* IMU16460-QY CAN2.0 output.  Only the receive thread touches the samples,
+   * so the five frames of one cycle accumulate without locking. */
+  if (fss_can2_parse(frame.can_id, frame.data, frame.can_dlc,
+                     static_cast<uint16_t>(imu_id_), &can2_sample_) == 0) {
+    apply_can2_frame(frame.can_id);
     return;
   }
+}
 
+void FssIMUDriver::apply_can2_frame(uint32_t can_id) {
+  const int32_t offset = static_cast<int32_t>(can_id) - can2_base();
   std::unique_lock<std::shared_mutex> lock(imu_mutex_);
-  for (int axis = 0; axis < 3; ++axis) {
-    sensor_data_.gyr[axis] = can_sample_.gyr[axis] * kDegreesToRadians;
-    sensor_data_.acc[axis] = can_sample_.acc[axis];
-  }
-  sensor_data_.temperature = can_sample_.temperature;
-  sensor_data_.status = can_sample_.valid;
-  if (can_sample_.valid & FSS_CAN_VALID_ROLL_PITCH) {
-    sensor_data_.euler[0] = can_sample_.roll * kDegreesToRadians;
-    sensor_data_.euler[1] = can_sample_.pitch * kDegreesToRadians;
-  }
-  if (can_sample_.valid & FSS_CAN_VALID_YAW_GX) {
-    sensor_data_.euler[2] = can_sample_.yaw * kDegreesToRadians;
-  }
-  if (can_sample_.valid & FSS_CAN_VALID_YAW_GX) {
-    float quat[4];
-    fss_euler_to_quat(can_sample_.roll, can_sample_.pitch, can_sample_.yaw,
-                      quat);
-    for (int index = 0; index < 4; ++index) {
-      sensor_data_.quat[index] = quat[index];
-    }
+  switch (offset) {
+    case 0:
+      for (int axis = 0; axis < 3; ++axis) {
+        /* The device reports acceleration in g. */
+        sensor_data_.acc[axis] = can2_sample_.acc[axis] * kGravity;
+      }
+      sensor_data_.temperature = can2_sample_.temperature;
+      break;
+    case 1:
+      for (int axis = 0; axis < 3; ++axis) {
+        sensor_data_.gyr[axis] = can2_sample_.gyr[axis] * kDegreesToRadians;
+      }
+      sensor_data_.cycle = can2_sample_.cycle;
+      sensor_data_.status = can2_sample_.status;
+      break;
+    case 2:
+      sensor_data_.euler[0] = can2_sample_.roll * kDegreesToRadians;
+      sensor_data_.euler[1] = can2_sample_.pitch * kDegreesToRadians;
+      sensor_data_.euler[2] = can2_sample_.yaw * kDegreesToRadians;
+      break;
+    case 4:
+      for (int index = 0; index < 4; ++index) {
+        sensor_data_.quat[index] = can2_sample_.quat[index];
+      }
+      break;
+    default:
+      break;
   }
 }
 

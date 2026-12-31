@@ -11,6 +11,7 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 #include "imu_driver.hpp"
+#include "drivers/fss/fss_imu_driver.hpp"
 
 namespace py = pybind11;
 
@@ -30,4 +31,11 @@ PYBIND11_MODULE(imu_py, m) {
         .def("get_quat", &IMUDriver::get_quat)
         .def("get_lin_acc", &IMUDriver::get_lin_acc)
         .def("get_temperature", &IMUDriver::get_temperature);
+
+    /* create_imu(..., "FSS") returns this type, so the extras below are
+     * reachable without a cast. */
+    py::class_<FssIMUDriver, IMUDriver, std::shared_ptr<FssIMUDriver>>(m, "FssIMUDriver")
+        .def("get_euler", &FssIMUDriver::get_euler)
+        .def("get_status", &FssIMUDriver::get_status)
+        .def("get_cycle", &FssIMUDriver::get_cycle);
 }
