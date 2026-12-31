@@ -56,7 +56,7 @@ class Mct7123IMUDriver : public IMUDriver {
 
   /** @brief Magnetic field {x, y, z} as reported by the device. */
   std::vector<float> get_mag();
-  /** @brief Euler angles {roll, pitch, yaw}, FRD->FLU converted. */
+  /** @brief Euler angles {roll, pitch, yaw} in the device output frame. */
   std::vector<float> get_euler();
   /** @brief Device timestamp in milliseconds (systimer; wire unit is ms). */
   uint64_t get_timestamp_ms();

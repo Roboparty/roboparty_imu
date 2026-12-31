@@ -18,14 +18,12 @@ OK_VER = 0xCF01
 DEFAULTS = {
     'sentence': 0, 'rate': 0, 'orient': 0, 'fusion': 0,
     'lat': 0.0, 'lon': 0.0, 'height': 0.0,
-    'outif': 0, 'mask': 0x0F, 'canid': 0x180, 'alias': '',
+    'outif': 0, 'mask': 0x01, 'canid': 0x180, 'alias': '',
     'uart_baud': 2, 'can_baud': 0, 'spi_mode': 0, 'behavior': 0,
 }
 
-GOLDEN_SEL15 = ('000000000000000000000000000000000000000000000000000f800100000000'
-                '0000000002000000000000000000000000000000000000000000000f00000507')
-GOLDEN_SEL2 = ('000205000000000000000000000000000000000000000000000f800100000000'
-               '0000000002000000000000000000000000000000000000000000000200000580')
+GOLDEN_SEL0 = ('0002050000000000000000000000000000000000000000000001800100000000'
+               '0000000002000000000000000000000000000000000000000000000001cfb03e')
 
 
 def crc16_ccitt(data, length):
@@ -59,7 +57,8 @@ def pack_payload(cfg, selector=0):
     p[38] = cfg['spi_mode'] & 0xFF
     struct.pack_into('<H', p, 39, cfg['behavior'] & 0xFFFF)
     p[59] = selector & 0xFF
-    # CF01 golden rule: batch write (selector=0) carries version 0xCF01; single writes (1-15) use 0x0000
+    # This firmware accepts the complete configuration with selector=0 only;
+    # partial-selector writes (1-15) are ignored. Selector 0 carries version 0xCF01.
     struct.pack_into('<H', p, 60, 0xCF01 if selector == 0 else 0x0000)
     struct.pack_into('<H', p, 62, crc16_ccitt(p, 62))
     return bytes(p)
@@ -109,7 +108,8 @@ def parse_cfg(payload):
     return {
         'ver': ver, 'crc_ok': crc_ok,
         'sentence': payload[0], 'rate': payload[1], 'orient': payload[2],
-        'fusion': payload[3], 'behavior': struct.unpack_from('<H', payload, 39)[0],
+        'fusion': payload[3], 'mask': payload[25],
+        'behavior': struct.unpack_from('<H', payload, 39)[0],
         'canid': struct.unpack_from('<H', payload, 26)[0],
         'raw': payload,
     }
@@ -144,10 +144,14 @@ def write_cfg(iface, selector, **kv):
 
 
 def cmd_selftest():
-    assert pack_payload({'behavior': 0, **{k: v for k, v in DEFAULTS.items() if k != 'behavior'}}, 15).hex() == GOLDEN_SEL15, 'selector15 payload differs from the measured frame'
     cfg = dict(DEFAULTS)
-    cfg.update(rate=2, orient=5, behavior=0)
-    assert pack_payload(cfg, 2).hex() == GOLDEN_SEL2, 'selector2 payload differs from the measured frame'
+    cfg.update(rate=2, orient=5, mask=1, behavior=0)
+    payload = pack_payload(cfg, 0)
+    assert payload.hex() == GOLDEN_SEL0, 'selector0 payload differs from the expected frame'
+    assert payload[2] == 5, 'orientation index must be 5'
+    assert payload[25] == 1, 'only imu0 must be enabled'
+    assert payload[59] == 0, 'selector must be 0 for a full configuration write'
+    assert crc16_ccitt(payload, 62) == struct.unpack_from('<H', payload, 62)[0], 'CRC mismatch'
     print('SELFTEST_OK')
 
 
@@ -156,9 +160,9 @@ def cmd_read(iface):
     if not c:
         print('READ_FAIL no valid config frame within 3 attempts')
         return 3
-    print('READ_OK behavior=%d rate=%d orient=%d sentence=%d fusion=%d canid=0x%X raw=%s'
-          % (c['behavior'], c['rate'], c['orient'], c['sentence'], c['fusion'],
-             c['canid'], c['raw'][:4].hex()))
+    print('READ_OK behavior=%d rate=%d orient=%d mask=%d sentence=%d fusion=%d canid=0x%X raw=%s'
+          % (c['behavior'], c['rate'], c['orient'], c['mask'], c['sentence'],
+             c['fusion'], c['canid'], c['raw'][:4].hex()))
     return 0
 
 
