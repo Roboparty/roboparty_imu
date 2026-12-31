@@ -1,4 +1,4 @@
-roboparty-imu (1.4.3-2) stable; urgency=medium
+roboparty-imu (1.4.3-3) stable; urgency=medium
 
   * FSS: decode the IMU16460-QY CAN2.0 active output on classic CAN
     (11-bit IDs 0x203 + Node_ID .. 0x207 + Node_ID, 1 Mbit/s): acceleration
